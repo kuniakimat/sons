@@ -1400,7 +1400,7 @@ function compute(onAnswers, crisisAnswers, customLayer = null) {
 // ─────────────────────────────────────────
 // SEND RESULT — 診断完了時に回答を記録（シート蓄積＋メール通知）
 // ─────────────────────────────────────────
-const SONS_ENDPOINT = "__SONS_ENDPOINT__";
+const SONS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzdx15dRUbTDNCOqc-eJrgPZAiri52a2C9Q9sI8ZLOonq9mKLI9Erw98Q0KO0xYEipRpg/exec";
 function sendSonsResult(onAnswers, crisisAnswers, customLayer) {
   try {
     if (SONS_ENDPOINT.indexOf("__") === 0) return; // 未設定なら何もしない
