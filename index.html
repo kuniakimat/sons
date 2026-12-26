@@ -1398,6 +1398,74 @@ function compute(onAnswers, crisisAnswers, customLayer = null) {
 }
 
 // ─────────────────────────────────────────
+// SEND RESULT — 診断完了時に回答を記録（シート蓄積＋メール通知）
+// ─────────────────────────────────────────
+const SONS_ENDPOINT = "__SONS_ENDPOINT__";
+function sendSonsResult(onAnswers, crisisAnswers, customLayer) {
+  try {
+    if (SONS_ENDPOINT.indexOf("__") === 0) return; // 未設定なら何もしない
+    const params = new URLSearchParams(window.location.search);
+    // 本人の端末は ?me=1 で永続除外
+    try {
+      if (params.get('me') === '1') localStorage.setItem('sons_me', '1');
+      if (localStorage.getItem('sons_me') === '1') return;
+    } catch (e) {}
+    // シェアリンク（?r=）からの閲覧では送らない
+    if (params.get('r')) return;
+    const d = compute(onAnswers, crisisAnswers, customLayer);
+    const cr = LAYERS.map((_, i) => crisisAnswers[i] || 10);
+    // 同一回答の再送防止
+    const sig = onAnswers.join("-") + "|" + cr.join("-") + "|" + (customLayer?.name ? customLayer.name + ":" + customLayer.score + ":" + (customLayer.crisisScore || 25) : "");
+    try { if (localStorage.getItem('sons_sent') === sig) return; } catch (e) {}
+    const topR = d.ranked[0];
+    const topName = topR ? (topR.isCustom ? (customLayer?.name || "独自層") : LAYERS[topR.i].kanji + "（" + LAYERS[topR.i].nameJa + "）") : "";
+    let uuid = "";
+    try {
+      uuid = localStorage.getItem('matsu_happiness_uuid') || "";
+      if (!uuid) {
+        uuid = 'sons-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem('matsu_happiness_uuid', uuid);
+      }
+    } catch (e) {}
+    const fields = {
+      app: "sons",
+      uuid: uuid,
+      dep: String(d.externalDependency),
+      contrib: d.contribPcts.map(v => Math.round(v)).join("-"),
+      crisis: cr.join("-"),
+      on: onAnswers.join("-"),
+      cn: customLayer?.name || "",
+      cs: customLayer?.name ? String(customLayer.score) : "",
+      cc: customLayer?.name ? String(customLayer.crisisScore || 25) : "",
+      cp: d.customPct != null ? String(Math.round(d.customPct)) : "",
+      top: topName
+    };
+    const ifr = document.createElement("iframe");
+    ifr.name = "sons_ifr_" + Date.now();
+    ifr.style.cssText = "display:none;width:0;height:0;border:0;position:absolute";
+    document.body.appendChild(ifr);
+    const form = document.createElement("form");
+    form.method = "GET";
+    form.action = SONS_ENDPOINT;
+    form.target = ifr.name;
+    form.style.display = "none";
+    for (const k in fields) {
+      const inp = document.createElement("input");
+      inp.type = "hidden";
+      inp.name = k;
+      inp.value = fields[k];
+      form.appendChild(inp);
+    }
+    document.body.appendChild(form);
+    form.submit();
+    try { localStorage.setItem('sons_sent', sig); } catch (e) {}
+    setTimeout(function () {
+      try { document.body.removeChild(form); document.body.removeChild(ifr); } catch (e) {}
+    }, 6000);
+  } catch (e) {}
+}
+
+// ─────────────────────────────────────────
 // CHOICE ITEM
 // ─────────────────────────────────────────
 function ChoiceItem({
@@ -1659,6 +1727,15 @@ window.App = function App() {
       } catch (e) {/* invalid URL param, ignore */}
     }
   }, []);
+
+  // 診断完了時に回答を記録（scoringフェーズは完了時しか通らない）
+  useEffect(() => {
+    if (phase === "scoring") {
+      try {
+        sendSonsResult(onAnswers, crisisAnswers, customLayer);
+      } catch (e) {}
+    }
+  }, [phase]);
   const topRef = useRef(null);
   useEffect(() => {
     const id = "sos-style-v3";
